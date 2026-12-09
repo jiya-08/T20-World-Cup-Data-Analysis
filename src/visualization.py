@@ -416,8 +416,93 @@ def plot_highest_team_totals(team_innings: pd.DataFrame, save_path: str = None):
     logging.info(f"Saved: {save_path}")
 
 
+def plot_best_playing_xi(batting: pd.DataFrame, bowling: pd.DataFrame, players: pd.DataFrame, save_path: str = None):
+    """Generates a visual Best Playing XI summary card grouped by tactical role."""
+    if save_path is None:
+        save_path = os.path.join(CHARTS_DIR, "11_best_playing_xi_summary.png")
+
+    bat_agg = batting.groupby("player_name").agg(
+        runs=("runs", "sum"),
+        balls=("balls", "sum"),
+        dismissals=("is_out", "sum")
+    ).reset_index()
+    bat_agg["avg"] = bat_agg.apply(lambda r: r["runs"] / r["dismissals"] if r["dismissals"] > 0 else float(r["runs"]), axis=1)
+    bat_agg["sr"] = bat_agg.apply(lambda r: (r["runs"] / r["balls"]) * 100 if r["balls"] > 0 else 0.0, axis=1)
+
+    bowl_agg = bowling.groupby("player_name").agg(
+        wickets=("wickets", "sum"),
+        runs_conceded=("runs_conceded", "sum"),
+        overs=("overs", "sum")
+    ).reset_index()
+    bowl_agg["approx_balls"] = bowl_agg["overs"].apply(lambda ov: int(ov) * 6 + int(round((ov % 1) * 10)))
+    bowl_agg["econ"] = bowl_agg.apply(lambda r: (r["runs_conceded"] / r["approx_balls"]) * 6 if r["approx_balls"] > 0 else 0.0, axis=1)
+
+    squad_spec = [
+        ("Alex Hales", "Opener / Power Hitter", "#60A5FA"),
+        ("Jos Buttler", "Opener / WK / Captain", "#60A5FA"),
+        ("Virat Kohli", "Anchor / No. 3", "#2DD4BF"),
+        ("Suryakumar Yadav", "Middle-Order Accelerator", "#2DD4BF"),
+        ("Glenn Phillips", "Middle-Order Power", "#2DD4BF"),
+        ("Marcus Stoinis", "Finisher", "#FBBF24"),
+        ("Sikandar Raza", "All-Rounder", "#A78BFA"),
+        ("Shadab Khan", "All-Rounder / Leg-Spin", "#A78BFA"),
+        ("Sam Curran", "Fast Bowler / Death", "#F87171"),
+        ("Wanindu Hasaranga de Silva", "Specialist Wrist Spin", "#F87171"),
+        ("Anrich Nortje", "Express Fast Bowler", "#F87171"),
+    ]
+
+    team_map = dict(zip(players["player_name"], players["team"]))
+    bat_map = bat_agg.set_index("player_name").to_dict("index")
+    bowl_map = bowl_agg.set_index("player_name").to_dict("index")
+
+    fig, ax = plt.subplots(figsize=(13, 8), facecolor="#0F172A")
+    ax.set_facecolor("#0F172A")
+    ax.axis("off")
+
+    fig.text(0.5, 0.94, "ICC Men's T20 World Cup 2022 - Data-Driven Best Playing XI",
+             ha="center", fontsize=17, fontweight="bold", color="#F8FAFC")
+    fig.text(0.5, 0.90, "Role-Based Selection across Openers, Anchors, Finishers, All-Rounders & Specialist Bowlers",
+             ha="center", fontsize=10.5, color="#94A3B8")
+
+    y_start = 0.82
+    row_h = 0.068
+    for idx, (pname, role, color) in enumerate(squad_spec, start=1):
+        y = y_start - (idx - 1) * (row_h + 0.006)
+        rect = FancyBboxPatch((0.05, y), 0.90, row_h - 0.008, transform=fig.transFigure,
+                              facecolor="#1E293B", edgecolor="#334155",
+                              linewidth=1.0, boxstyle="round,pad=0.005")
+        fig.patches.append(rect)
+
+        accent = Rectangle((0.05, y), 0.008, row_h - 0.008, transform=fig.transFigure,
+                           facecolor=color, edgecolor=color)
+        fig.patches.append(accent)
+
+        team = team_map.get(pname, "")
+        b = bat_map.get(pname, {})
+        w = bowl_map.get(pname, {})
+
+        stat_parts = []
+        if b and b.get("runs", 0) > 0:
+            stat_parts.append(f"{int(b['runs'])} runs (Avg {b['avg']:.1f} | SR {b['sr']:.1f})")
+        if w and w.get("wickets", 0) > 0:
+            w_cnt = int(w["wickets"])
+            w_lbl = "wkt" if w_cnt == 1 else "wkts"
+            stat_parts.append(f"{w_cnt} {w_lbl} (Econ {w['econ']:.2f})")
+        stats_str = "  •  ".join(stat_parts)
+
+        display_name = "Wanindu Hasaranga" if "Hasaranga" in pname else pname
+        fig.text(0.075, y + 0.022, f"{idx:02d}. {display_name}", fontsize=11, fontweight="bold", color="#F8FAFC")
+        fig.text(0.30, y + 0.022, team, fontsize=10, color="#CBD5E1")
+        fig.text(0.43, y + 0.022, role, fontsize=10, fontweight="semibold", color=color)
+        fig.text(0.64, y + 0.022, stats_str, fontsize=9.5, color="#E2E8F0")
+
+    plt.savefig(save_path, dpi=300, bbox_inches="tight", facecolor="#0F172A")
+    plt.close()
+    logging.info(f"Saved: {save_path}")
+
+
 def generate_all_charts():
-    """Generates and exports all 10 portfolio charts."""
+    """Generates and exports all 11 portfolio charts."""
     logging.info("Starting automated chart generation pipeline...")
     data = load_processed_data()
     m, bat, bowl, p, team_sum = data["matches"], data["batting"], data["bowling"], data["players"], data["team_summary"]
@@ -433,8 +518,9 @@ def generate_all_charts():
     plot_best_bowling_figures(analysis_res["best_bowling_figures"])
     plot_player_roles_distribution(p)
     plot_highest_team_totals(get_team_innings_totals(bat, m))
+    plot_best_playing_xi(bat, bowl, p)
 
-    logging.info(f"Successfully generated all 10 charts in: {CHARTS_DIR}")
+    logging.info(f"Successfully generated all 11 charts in: {CHARTS_DIR}")
 
 
 if __name__ == "__main__":

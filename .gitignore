@@ -56,3 +56,8 @@ temps.csv
 
 # SQLite local database (can be regenerated with python src/sql_runner.py)
 *.sqlite3-journal
+
+# Legacy unorganized root duplicates (mirrored cleanly in data/raw/ and dashboards/)
+t20-csv-files/
+t20-json files/
+/T20 Analytics Dashboard.pbix
